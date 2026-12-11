@@ -8,6 +8,7 @@
  *
  * - input: an 8x8 image with 2 bits per pixel, sent as 16 bytes
  * - hidden layer: 16 neurons with binary (+1 / -1) weights, computed one pixel per clock
+ *   in a three-stage pipeline (weight ROM, accumulate, threshold)
  * - output layer: int4 weights over the 16 hidden bits, argmax, 7-segment output
  *
  * On its own it recognises a handwritten digit without any weights from the host.
@@ -48,7 +49,8 @@ module tt_um_graffit1_tinybnn (
 
   localparam [1:0] S_IDLE = 2'd0,  // waiting for bytes
                    S_HID  = 2'd1,  // hidden layer: 16 neurons x 64 pixels
-                   S_OUT  = 2'd2;  // output layer: 10 outputs x 16 hidden bits
+                   S_OUT  = 2'd2,  // output layer: 10 outputs x 16 hidden bits
+                   S_WAIT = 2'd3;  // two clocks: the pipeline runs empty
 
   localparam [1:0] D_SEG   = 2'd0,  // uo_out: recognised digit on the 7-segment display
                    D_LINK  = 2'd1,  // uo_out: byte for TinyNPU Lite
@@ -89,10 +91,16 @@ module tt_um_graffit1_tinybnn (
   reg [3:0]   load_cnt;
   reg [127:0] px;            // 64 pixels x 2 bits, pixel 0 at the low end
   reg [9:0]   cnt;           // hidden layer: {neuron, pixel}; output layer: {output, hidden bit}
-  reg [7:0]   m;             // matches of the current hidden neuron
+  reg         second;        // S_WAIT after the output layer (else after the hidden layer)
   reg [15:0]  hid;           // hidden bits
-  reg signed [8:0] sum;      // score of the current output
   reg signed [8:0] best;
+  // Pipeline: (0) look up weight and input, (1) accumulate, (2) threshold / argmax
+  reg signed [3:0] term;     // stage 0: what this step adds
+  reg         p_v, p_out, p_first, p_last;
+  reg [3:0]   p_idx;         //   neuron or output number
+  reg signed [8:0] acc;      // stage 1: sum of the current neuron (0..192) or output score
+  reg         fin, fin_out;  //   acc is complete
+  reg [3:0]   fin_idx;
   reg [3:0]   digit;
   reg         done;
   reg [7:0]   link_data;
@@ -102,28 +110,49 @@ module tt_um_graffit1_tinybnn (
   reg [7:0]   out_reg;
 
   // ------------------------------------------------------------------
-  // Hidden layer: one pixel per clock
+  // Stage 0: hidden layer, one pixel per clock; output layer, one hidden bit per clock
   // ------------------------------------------------------------------
+  wire       in_hid = (state == S_HID);
+  wire       in_out = (state == S_OUT);
   wire [3:0] hj = cnt[9:6];
   wire [5:0] hi = cnt[5:0];
   wire [1:0] pix     = px[{hi, 1'b0} +: 2];
   wire       w1_bit  = W1[cnt];
   wire [1:0] contrib = w1_bit ? pix : ~pix;                  // x or 3 - x
-  wire [7:0] m_next  = ((hi == 6'd0) ? 8'd0 : m) + {6'd0, contrib};
-  wire signed [9:0] feat   = $signed({2'b00, m_next}) - $signed({2'b00, TH[{hj, 3'b000} +: 8]});
-  wire [7:0] feat_s = (feat > 10'sd127) ? 8'd127 : (feat < -10'sd128) ? 8'h80 : feat[7:0];  // int8 feature
-  wire       hid_bit = (feat > 10'sd0);
 
-  // ------------------------------------------------------------------
-  // Output layer: one hidden bit per clock
-  // ------------------------------------------------------------------
   wire [3:0] ok = cnt[7:4];
   wire [3:0] oj = cnt[3:0];
   wire signed [3:0] w2 = W2[{ok, oj, 2'b00} +: 4];
-  wire signed [5:0] cb = CB[ok * 6 +: 6];
-  wire signed [8:0] sum_base = (oj == 4'd0) ? {{3{cb[5]}}, cb} : sum;
-  wire signed [8:0] sum_next = sum_base + (hid[oj] ? {{5{w2[3]}}, w2} : 9'sd0);
-  wire              take     = (ok == 4'd0) || (sum_next > best);
+
+  always @(posedge clk) begin
+    p_v     <= (in_hid || in_out) && !rst;
+    p_out   <= in_out;
+    p_first <= in_out ? (oj == 4'd0)  : (hi == 6'd0);
+    p_last  <= in_out ? (oj == 4'd15) : (hi == 6'd63);
+    p_idx   <= in_out ? ok : hj;
+    term    <= in_out ? (hid[oj] ? w2 : 4'sd0) : $signed({2'b00, contrib});
+  end
+
+  // ------------------------------------------------------------------
+  // Stage 1: accumulate
+  // ------------------------------------------------------------------
+  wire signed [5:0] cb       = CB[p_idx * 6 +: 6];
+  wire signed [8:0] acc_base = !p_first ? acc : p_out ? {{3{cb[5]}}, cb} : 9'sd0;
+
+  always @(posedge clk) begin
+    if (p_v) acc <= acc_base + {{5{term[3]}}, term};
+    fin     <= p_v && p_last && !rst;
+    fin_out <= p_out;
+    fin_idx <= p_idx;
+  end
+
+  // ------------------------------------------------------------------
+  // Stage 2: threshold (hidden layer) or argmax (output layer)
+  // ------------------------------------------------------------------
+  wire signed [9:0] feat   = $signed({acc[8], acc}) - $signed({2'b00, TH[{fin_idx, 3'b000} +: 8]});
+  wire [7:0] feat_s = (feat > 10'sd127) ? 8'd127 : (feat < -10'sd128) ? 8'h80 : feat[7:0];  // int8 feature
+  wire       hid_bit = (feat > 10'sd0);
+  wire       take    = (fin_idx == 4'd0) || (acc > best);
 
   // ------------------------------------------------------------------
   // Control
@@ -195,39 +224,48 @@ module tt_um_graffit1_tinybnn (
         end
 
         S_HID: begin
-          m   <= m_next;
           cnt <= cnt + 10'd1;
-          if (hi == 6'd63) begin
-            hid[hj] <= hid_bit;
-            if (link_on) begin
-              link_data <= feat_s;
-              link_cmd  <= 1'b0;
-              link_pend <= 1'b1;
-            end
-            if (hj == 4'd15) begin
-              cnt   <= 10'd0;
-              state <= S_OUT;
-            end
+          if (cnt == 10'd1023) begin
+            cnt    <= 10'd0;
+            second <= 1'b0;
+            state  <= S_WAIT;
           end
         end
 
         S_OUT: begin
-          sum <= sum_next;
           cnt <= cnt + 10'd1;
-          if (oj == 4'd15) begin
-            if (take) begin
-              best  <= sum_next;
-              digit <= ok;
-            end
-            if (ok == 4'd9) begin
-              done  <= 1'b1;
-              state <= S_IDLE;
-            end
+          if (cnt[7:0] == 8'd159) begin
+            cnt    <= 10'd0;
+            second <= 1'b1;
+            state  <= S_WAIT;
           end
         end
 
-        default: state <= S_IDLE;
+        default: begin  // S_WAIT
+          cnt <= cnt + 10'd1;
+          if (cnt[0]) begin
+            cnt   <= 10'd0;
+            state <= second ? S_IDLE : S_OUT;
+          end
+        end
       endcase
+
+      // Stage 2 of the pipeline
+      if (fin && !fin_out) begin
+        hid[fin_idx] <= hid_bit;
+        if (link_on) begin
+          link_data <= feat_s;
+          link_cmd  <= 1'b0;
+          link_pend <= 1'b1;
+        end
+      end
+      if (fin && fin_out) begin
+        if (take) begin
+          best  <= acc;
+          digit <= fin_idx;
+        end
+        if (fin_idx == 4'd9) done <= 1'b1;
+      end
     end
   end
 
@@ -267,6 +305,6 @@ module tt_um_graffit1_tinybnn (
   assign uio_oe  = 8'b0110_0011;
 
   // List all unused inputs to prevent warnings
-  wire _unused = &{ena, uio_in[6:5], uio_in[1:0], rxd[7:2] & {6{!idle}}, 1'b0};
+  wire _unused = &{ena, uio_in[6:5], uio_in[1:0], rxd[7:2] & {6{!idle}}, cnt[9:8] & {2{in_out}}, 1'b0};
 
 endmodule

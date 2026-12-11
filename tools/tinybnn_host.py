@@ -30,7 +30,7 @@ def _busy():
 
 
 class TinyBNNHost:
-    def __init__(self, project="tt_um_graffit1_tinybnn", clock_hz=10_000_000):
+    def __init__(self, project="tt_um_graffit1_tinybnn", clock_hz=20_000_000):
         getattr(tt.shuttle, project).enable()
         tt.uio_oe_pico.value = 0b0001_1100   # the RP2040 drives STROBE, CMD and TARGET only
                                              # (leave uio[7] to TinyNPU Lite's BUSY, or tie it low)

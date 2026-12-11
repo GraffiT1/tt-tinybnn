@@ -27,6 +27,11 @@ module tb ();
   wire VGND = 1'b0;
 `endif
 
+  // Outputs of TinyNPU Lite (instantiated below)
+  wire [7:0] npu_uo_out;
+  wire [7:0] npu_uio_out;
+  wire [7:0] npu_uio_oe;
+
   tt_um_graffit1_tinybnn user_project (
 
       // Include power ports for the Gate Level test:
@@ -48,10 +53,6 @@ module tb ();
   // TinyNPU Lite on a second board, wired to TinyBNN's link outputs:
   // TinyBNN uo_out -> TinyNPU Lite ui_in, uio[0] -> uio[0] (strobe), uio[1] -> uio[1] (command flag),
   // and TinyNPU Lite uio[4] (BUSY) -> TinyBNN uio[7] (LINK_BUSY).
-  wire [7:0] npu_uo_out;
-  wire [7:0] npu_uio_out;
-  wire [7:0] npu_uio_oe;
-
   tt_um_graffit1_tinynpu_lite npu (
       .ui_in  (uo_out),
       .uo_out (npu_uo_out),

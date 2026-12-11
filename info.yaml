@@ -1,17 +1,17 @@
 # Tiny Tapeout project information
 project:
-  title:        ""      # Project title
-  author:       ""      # Your name
+  title:        "TinyBNN - hard-wired binarised neural network"      # Project title
+  author:       "GraffiT1"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  ""      # One line description of what your project does
+  description:  "Digit classifier with binary weights in logic; also the feature front end and host bridge for TinyNPU Lite"      # One line description of what your project does
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
-  clock_hz:     0       # Clock frequency in Hz (or 0 if not applicable)
+  clock_hz:     20000000       # Clock frequency in Hz (or 0 if not applicable)
 
   # How many tiles your design occupies? A single tile is about 340x160 uM.
   tiles: "1x1"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 3x4 or 4x4
 
   # Your top module name must start with "tt_um_". Make it unique by including your github username:
-  top_module:  "tt_um_example"
+  top_module:  "tt_um_graffit1_tinybnn"
 
   # List your project's source files here.
   # Source files must be in ./src and you must list each source file separately, one per line.
@@ -23,33 +23,33 @@ project:
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
   # Inputs
-  ui[0]: ""
-  ui[1]: ""
-  ui[2]: ""
-  ui[3]: ""
-  ui[4]: ""
-  ui[5]: ""
-  ui[6]: ""
-  ui[7]: ""
+  ui[0]: "DATA[0]"
+  ui[1]: "DATA[1]"
+  ui[2]: "DATA[2]"
+  ui[3]: "DATA[3]"
+  ui[4]: "DATA[4]"
+  ui[5]: "DATA[5]"
+  ui[6]: "DATA[6]"
+  ui[7]: "DATA[7]"
 
   # Outputs
-  uo[0]: ""
-  uo[1]: ""
-  uo[2]: ""
-  uo[3]: ""
-  uo[4]: ""
-  uo[5]: ""
-  uo[6]: ""
-  uo[7]: ""
+  uo[0]: "segment a / LINK_DATA[0]"
+  uo[1]: "segment b / LINK_DATA[1]"
+  uo[2]: "segment c / LINK_DATA[2]"
+  uo[3]: "segment d / LINK_DATA[3]"
+  uo[4]: "segment e / LINK_DATA[4]"
+  uo[5]: "segment f / LINK_DATA[5]"
+  uo[6]: "segment g / LINK_DATA[6]"
+  uo[7]: "LINK_DATA[7]"
 
   # Bidirectional pins
-  uio[0]: ""
-  uio[1]: ""
-  uio[2]: ""
-  uio[3]: ""
-  uio[4]: ""
-  uio[5]: ""
-  uio[6]: ""
+  uio[0]: "LINK_STROBE (out, to TinyNPU Lite uio[0])"
+  uio[1]: "LINK_CMD (out, to TinyNPU Lite uio[1])"
+  uio[2]: "STROBE (in, toggle per byte)"
+  uio[3]: "CMD (in, 1 = command byte)"
+  uio[4]: "TARGET (in, 1 = forward the byte to TinyNPU Lite)"
+  uio[5]: "BUSY (out)"
+  uio[6]: "DONE (out)"
   uio[7]: ""
 
 # Do not change!

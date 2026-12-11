@@ -27,8 +27,7 @@ module tb ();
   wire VGND = 1'b0;
 `endif
 
-  // Replace tt_um_example with your module name:
-  tt_um_example user_project (
+  tt_um_graffit1_tinybnn user_project (
 
       // Include power ports for the Gate Level test:
 `ifdef GL_TEST
@@ -46,4 +45,24 @@ module tb ();
       .rst_n  (rst_n)     // not reset
   );
 
+  // TinyNPU Lite on a second board, wired to TinyBNN's link outputs:
+  // TinyBNN uo_out -> TinyNPU Lite ui_in, uio[0] -> uio[0] (strobe), uio[1] -> uio[1] (command flag).
+  wire [7:0] npu_uo_out;
+  wire [7:0] npu_uio_out;
+  wire [7:0] npu_uio_oe;
+
+  tt_um_graffit1_tinynpu_lite npu (
+      .ui_in  (uo_out),
+      .uo_out (npu_uo_out),
+      .uio_in ({6'b0, uio_out[1:0]}),
+      .uio_out(npu_uio_out),
+      .uio_oe (npu_uio_oe),
+      .ena    (ena),
+      .clk    (clk),
+      .rst_n  (rst_n)
+  );
+
 endmodule
+
+// RTL of TinyNPU Lite (a copy of src/project.v of the tt-tinynpu-lite repository)
+`include "tinynpu_lite.v"

@@ -1,8 +1,16 @@
 ![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
 
-# Tiny Tapeout Verilog Project Template
+# TinyBNN - a hard-wired binarised neural network for Tiny Tapeout
+
+A digit classifier whose weights are constants in the logic: 64 two-bit pixels, 16 hidden neurons
+with binary weights, 10 outputs with int4 weights, argmax and 7-segment output, in one tile.
+It is also the front end of [TinyNPU Lite](https://github.com/GraffiT1/tt-tinynpu-lite): it
+streams its 16 hidden features into that chip in its byte protocol and forwards host bytes to it.
 
 - [Read the documentation for project](docs/info.md)
+- Bit-accurate model of TinyBNN and of the two-chip pipeline: `test/model.py`
+- Run the tests: `cd test && make` (needs `iverilog` and `pip install -r requirements.txt`)
+- Retrain and regenerate the constants in `src/project.v`: `python tools/train_bnn.py`
 
 ## What is Tiny Tapeout?
 

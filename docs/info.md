@@ -19,7 +19,8 @@ front end of the companion project **TinyNPU Lite**.
   and compares the sum with its threshold. The 1024 weight bits are a logic ROM.
 - **Output layer.** 10 outputs with int4 weights over the 16 hidden bits, a bias each, and an
   argmax. The digit is shown on the 7-segment display.
-- An image takes 1184 clocks (1024 for the hidden layer, 160 for the output layer).
+- An image takes 1184 clocks (1024 for the hidden layer, 160 for the output layer). The chip is
+  signed off at 10 MHz, so that is about 0.12 ms.
 
 The network is trained with `tools/train_bnn.py` (straight-through estimator, plain NumPy) on the
 scikit-learn 8x8 digits. On the 450 held-out test images it recognises

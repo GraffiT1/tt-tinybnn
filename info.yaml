@@ -48,9 +48,9 @@ pinout:
   uio[2]: "STROBE (in, toggle per byte)"
   uio[3]: "CMD (in, 1 = command byte)"
   uio[4]: "TARGET (in, 1 = forward the byte to TinyNPU Lite)"
-  uio[5]: "BUSY (out)"
+  uio[5]: "BUSY (out, includes TinyNPU Lite while the link is in use)"
   uio[6]: "DONE (out)"
-  uio[7]: ""
+  uio[7]: "LINK_BUSY (in, from TinyNPU Lite uio[4])"
 
 # Do not change!
 yaml_version: 6

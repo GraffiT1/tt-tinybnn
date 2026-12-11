@@ -38,8 +38,10 @@ TinyNPU Lite board:
 | `uo_out[7:0]` | `ui_in[7:0]` |
 | `uio[0]` LINK_STROBE | `uio[0]` STROBE |
 | `uio[1]` LINK_CMD | `uio[1]` CMD |
+| `uio[7]` LINK_BUSY (input) | `uio[4]` BUSY |
 
-(plus ground; the RP2040 of the TinyNPU Lite board must leave these pins undriven.)
+(plus ground; the RP2040 of the TinyNPU Lite board must leave its `ui_in`, `uio[0]` and `uio[1]`
+undriven.)
 
 - **Feature stream.** In link mode TinyBNN sends the TinyNPU Lite command `STREAM` (`0x41`) and
   then its 16 hidden features (int8, sum minus threshold), one every 64 clocks. They land in
@@ -47,6 +49,9 @@ TinyNPU Lite board:
 - **Bridge.** A host byte with `TARGET` = 1 is forwarded unchanged to TinyNPU Lite, so the host
   of the TinyBNN board loads the weights of the output layer and starts the 10 neurons
   (`LOAD_BIAS`, `SET_SCALE`, `LOAD_W`, `RUN` for each).
+- **One BUSY.** While the link is in use, TinyBNN's `BUSY` also covers a byte on its way and
+  TinyNPU Lite's own `BUSY`, so the host follows one handshake for both chips. TinyNPU Lite's
+  clock must be at least half as fast as TinyBNN's.
 - TinyNPU Lite then shows the digit on the 7-segment display of its own board.
 
 What this changes for TinyNPU Lite: on its own it needs about 5400 host bytes per image for the
@@ -61,7 +66,9 @@ output layer can. The output layer on TinyNPU Lite can be retrained without a ne
 
 The host puts a byte on `ui_in`, sets `CMD` (`uio[3]`) and `TARGET` (`uio[4]`), and then
 **toggles `STROBE` (`uio[2]`)**. Data must be stable before the toggle and the toggles must be at
-least 4 clocks apart. Bytes are ignored while `BUSY` (`uio[5]`) is high.
+least 4 clocks apart. Bytes are ignored while `BUSY` (`uio[5]`) is high. `LINK_BUSY` (`uio[7]`)
+is only looked at while `uo_out` is the link data bus, so it may be left open when TinyBNN works
+alone; command `0x00` returns to that state.
 
 | Byte | CMD | TARGET | Effect |
 |------|-----|--------|--------|
@@ -88,4 +95,4 @@ of TinyNPU Lite wired to the link outputs.
 ## External hardware
 
 None for TinyBNN alone. For the two-chip pipeline: a second Tiny Tapeout demo board with
-TinyNPU Lite selected, and 11 jumper wires.
+TinyNPU Lite selected, and 12 jumper wires.

@@ -12,8 +12,6 @@ the top, which use the Tiny Tapeout MicroPython SDK names.
     bnn.digit(image, link=True)        # also stream the features to TinyNPU Lite
     bnn.npu_ops(model.link_ops(head))  # output layer on TinyNPU Lite, through the bridge
 """
-import time
-
 from ttboard.demoboard import DemoBoard
 
 import model
@@ -35,6 +33,7 @@ class TinyBNNHost:
     def __init__(self, project="tt_um_graffit1_tinybnn", clock_hz=10_000_000):
         getattr(tt.shuttle, project).enable()
         tt.uio_oe_pico.value = 0b0001_1100   # the RP2040 drives STROBE, CMD and TARGET only
+                                             # (leave uio[7] to TinyNPU Lite's BUSY, or tie it low)
         tt.clock_project_PWM(clock_hz)
         tt.reset_project(True)
         self.strobe = 0
@@ -60,9 +59,8 @@ class TinyBNNHost:
         return value
 
     def npu_ops(self, ops):
-        """Send TinyNPU Lite ops through the bridge. TinyNPU Lite's BUSY pin is not visible
-        from this board, so wait long enough for a RUN with requantisation (about 60 clocks)."""
+        """Send TinyNPU Lite ops through the bridge. With TinyNPU Lite's BUSY wired to
+        LINK_BUSY (uio[7]), byte() waits for TinyNPU Lite as well."""
         for op in ops:
             for value, cmd in npu.encode(op):
                 self.byte(value, cmd=cmd, target=1)
-            time.sleep_us(50)

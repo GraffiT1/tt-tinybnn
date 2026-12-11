@@ -37,7 +37,7 @@ module tb ();
 
       .ui_in  (ui_in),    // Dedicated inputs
       .uo_out (uo_out),   // Dedicated outputs
-      .uio_in (uio_in),   // IOs: Input path
+      .uio_in ({npu_uio_out[4], uio_in[6:0]}),  // IOs: Input path; uio[7] = LINK_BUSY
       .uio_out(uio_out),  // IOs: Output path
       .uio_oe (uio_oe),   // IOs: Enable path (active high: 0=input, 1=output)
       .ena    (ena),      // enable - goes high when design is selected
@@ -46,7 +46,8 @@ module tb ();
   );
 
   // TinyNPU Lite on a second board, wired to TinyBNN's link outputs:
-  // TinyBNN uo_out -> TinyNPU Lite ui_in, uio[0] -> uio[0] (strobe), uio[1] -> uio[1] (command flag).
+  // TinyBNN uo_out -> TinyNPU Lite ui_in, uio[0] -> uio[0] (strobe), uio[1] -> uio[1] (command flag),
+  // and TinyNPU Lite uio[4] (BUSY) -> TinyBNN uio[7] (LINK_BUSY).
   wire [7:0] npu_uo_out;
   wire [7:0] npu_uio_out;
   wire [7:0] npu_uio_oe;

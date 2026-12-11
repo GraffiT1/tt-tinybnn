@@ -15,8 +15,8 @@
  * Together with TinyNPU Lite it is that chip's front end: in link mode it streams
  * its 16 hidden features, in TinyNPU Lite's byte protocol, straight into TinyNPU
  * Lite's activation buffer, and TinyNPU Lite computes a programmable output layer
- * from them. TinyBNN also forwards host bytes to TinyNPU Lite, so one host drives
- * both chips. See docs/info.md.
+ * from them. TinyBNN also forwards host bytes to TinyNPU Lite and passes on its
+ * BUSY, so one host drives both chips. See docs/info.md.
  */
 
 `default_nettype none
@@ -97,6 +97,8 @@ module tt_um_graffit1_tinybnn (
   reg         done;
   reg [7:0]   link_data;
   reg         link_cmd, link_stb, link_pend, link_pend2;
+  reg [3:0]   guard;         // keeps BUSY high until TinyNPU Lite has seen a link byte
+  reg [1:0]   nb_sync;       // TinyNPU Lite's BUSY, synchronised
   reg [7:0]   out_reg;
 
   // ------------------------------------------------------------------
@@ -136,6 +138,9 @@ module tt_um_graffit1_tinybnn (
     link_pend  <= 1'b0;
     link_pend2 <= link_pend;
     if (link_pend2) link_stb <= ~link_stb;
+    nb_sync <= {nb_sync[0], uio_in[7]};
+    if (link_pend) guard <= 4'd12;
+    else if (guard != 4'd0) guard <= guard - 4'd1;
 
     if (rst) begin
       state     <= S_IDLE;
@@ -151,6 +156,7 @@ module tt_um_graffit1_tinybnn (
       link_stb  <= 1'b0;
       link_pend <= 1'b0;
       link_pend2 <= 1'b0;
+      guard     <= 4'd0;
     end else begin
       case (state)
         S_IDLE: begin
@@ -253,10 +259,14 @@ module tt_um_graffit1_tinybnn (
   end
 
   assign uo_out  = out_reg;
-  assign uio_out = {1'b0, done, !idle, 3'b000, link_cmd, link_stb};
-  assign uio_oe  = 8'b1110_0011;
+  // BUSY covers this chip, a link byte on its way and, while the link is in use,
+  // TinyNPU Lite itself (LINK_BUSY on uio[7], wired to TinyNPU Lite's BUSY).
+  wire busy = !idle || link_pend || link_pend2 || (guard != 4'd0) || ((disp == D_LINK) && nb_sync[1]);
+
+  assign uio_out = {1'b0, done, busy, 3'b000, link_cmd, link_stb};
+  assign uio_oe  = 8'b0110_0011;
 
   // List all unused inputs to prevent warnings
-  wire _unused = &{ena, uio_in[7:5], uio_in[1:0], rxd[7:2] & {6{!idle}}, 1'b0};
+  wire _unused = &{ena, uio_in[6:5], uio_in[1:0], rxd[7:2] & {6{!idle}}, 1'b0};
 
 endmodule

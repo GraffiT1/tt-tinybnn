@@ -63,6 +63,7 @@ class Host:
         self.dut.uio_in.value = (target << 4) | (cmd << 3) | (self.strobe << 2)
         for _ in range(4):
             await FallingEdge(self.dut.clk)
+        await self.wait_idle()                       # BUSY also covers the link and TinyNPU Lite
 
     async def wait_idle(self, limit=5000):
         for _ in range(limit):
@@ -87,12 +88,7 @@ class Host:
     async def npu_op(self, op):
         for value, cmd in npu.encode(op):
             await self.byte(value, cmd=cmd, target=1)
-            for _ in range(6):                       # link strobe and TinyNPU Lite synchroniser
-                await FallingEdge(self.dut.clk)
-            for _ in range(2000):
-                if not self.npu_busy():
-                    break
-                await FallingEdge(self.dut.clk)
+            assert not self.npu_busy(), "TinyBNN's BUSY must cover TinyNPU Lite"
 
     async def npu_read(self, index):
         await self.npu_op(("read", index))
@@ -109,7 +105,7 @@ async def test_reset(dut):
     """After reset the chip is idle and shows '-' on the 7-segment output."""
     host = Host(dut)
     await host.reset()
-    assert int(dut.uio_oe.value) == 0xE3
+    assert int(dut.uio_oe.value) == 0x63
     assert not host.busy() and not host.done()
     assert int(dut.uo_out.value) == 0x40, "7-segment output must show '-' before any inference"
 
@@ -149,7 +145,6 @@ async def test_link(dut):
         _, feats, _ = model.infer(DATA["net"], IMAGES[n])
         want, want_logits, _ = model.link_infer(DATA["head"], feats)
         await host.image(IMAGES[n], link=True)          # features go to TinyNPU Lite
-        await ClockCycles(dut.clk, 8)
         logits = []
         for op in model.link_ops(DATA["head"]):
             await host.npu_op(op)
